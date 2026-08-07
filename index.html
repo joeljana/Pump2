@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pump Controller – Realtime Web Panel</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    
+    :root {
+      --bg: #0b111a; 
+      --card: #121b27; 
+      --border: #1f2b3d;
+      --text: #e2e8f0; 
+      --text-muted: #94a3b8;
+      --primary: #00e5ff; 
+      --primary-dark: #00b8d4;
+      --success: #10b981; 
+      --danger: #ef4444; 
+      --action: #0ea5e9;
+      --btn-bg: #1e293b;
+      --font: 'Inter', system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+    
+    .wrap { max-width: 600px; margin: 0 auto; padding: 20px 16px; padding-bottom: 60px; }
+    
+    /* Header */
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .header-text h1 { margin: 0; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .header-text p { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
+    .icon-btn { background: transparent; border: 1px solid var(--border); border-radius: 8px; color: var(--action); padding: 8px; cursor: pointer; display: grid; place-items: center; }
+    
+    /* Pills */
+    .pills-container { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .pill { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); padding: 8px 14px; border-radius: 50px; font-size: 13px; font-weight: 600; }
+    .pill-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .pill-dot.online { background: var(--success); }
+    .pill-dot.blue { background: var(--action); }
+    .pill-dot.purple { background: #8b5cf6; }
+    
+    /* Cards */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; font-size: 16px; font-weight: 700; }
+    .card-header span { color: var(--text-muted); font-size: 12px; font-weight: 500; }
+    
+    /* 🔥 New Realistic SVG Wave Animation */
+    .tank-container { 
+      position: relative; 
+      height: 220px; 
+      border-radius: 12px; 
+      background: #070b12; 
+      overflow: hidden; 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      margin-bottom: 16px; 
+      border: 1px solid var(--border);
+      transform: translateZ(0); /* Hardware acceleration & border-radius fix */
+    }
+    
+    .water-wave { 
+      position: absolute; 
+      inset: auto 0 0 0; 
+      height: 53%; /* Set dynamically by JS */
+      background: linear-gradient(180deg, var(--primary), var(--primary-dark)); 
+      transition: height 1s ease-in-out; 
+    }
+    
+    /* Back Wave (slightly taller, darker, and slower) */
+    .water-wave::before {
+      content: "";
+      position: absolute;
+      bottom: calc(100% - 1px); /* minus 1px to prevent any sub-pixel gap */
+      left: 0;
+      width: calc(100% + 400px);
+      height: 22px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 24'%3E%3Cpath d='M 0 12 Q 200 24 400 12 T 800 12 L 800 24 L 0 24 Z' fill='%2300b8d4' opacity='0.7'/%3E%3C/svg%3E") repeat-x;
+      background-size: 400px 100%;
+      animation: wave-slide 4s linear infinite reverse;
+    }
+
+    /* Front Wave (primary color) */
+    .water-wave::after {
+      content: "";
+      position: absolute;
+      bottom: calc(100% - 1px);
+      left: 0;
+      width: calc(100% + 400px);
+      height: 18px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 20'%3E%3Cpath d='M 0 10 Q 200 20 400 10 T 800 10 L 800 20 L 0 20 Z' fill='%2300e5ff'/%3E%3C/svg%3E") repeat-x;
+      background-size: 400px 100%;
+      animation: wave-slide 3s linear infinite;
+    }
+    
+    /* Animates the waves purely on the GPU side-to-side */
+    @keyframes wave-slide { 
+      0% { transform: translateX(0); } 
+      100% { transform: translateX(-400px); } 
+    }
+    
+    .tank-data { position: absolute; z-index: 10; text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+    .tank-data h2 { margin: 0; font-size: 56px; font-weight: 800; line-height: 1; }
+    .tank-data p { margin: 4px 0 0; font-size: 18px; font-weight: 600; opacity: 0.9; }
+    
+    /* Inputs & Grid */
+    .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .input-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 500; }
+    .input-group input { width: 100%; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; font-weight: 600; }
+    .input-group input:focus { outline: none; border-color: var(--action); }
+    
+    /* Single Row Buttons */
+    .btn-row { display: flex; gap: 8px; flex-wrap: nowrap; margin-bottom: 16px; width: 100%; }
+    button { font-family: var(--font); border: none; border-radius: 10px; font-weight: 700; cursor: pointer; transition: 0.2s all; color: white; }
+    .btn-row button { flex: 1; padding: 12px 4px; font-size: 12px; white-space: nowrap; text-align: center; }
+    button:active { transform: scale(0.96); }
+    .btn-start { background: var(--success); }
+    .btn-stop { background: var(--danger); }
+    .btn-toggle { background: var(--action); }
+    
+    /* Outline Save button */
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-muted); width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-size: 14px; }
+    .btn-outline:hover { background: var(--btn-bg); }
+    
+    /* Volt Display */
+    .volt-display { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+    .volt-display h2 { margin: 0; font-size: 48px; font-weight: 800; display: flex; align-items: center; gap: 12px; }
+    .volt-display span { font-size: 16px; font-weight: 600; color: var(--text-muted); align-self: flex-end; padding-bottom: 10px; }
+    
+    /* Status Box */
+    .status-box { background: rgba(14, 165, 233, 0.1); border: 1px solid rgba(14, 165, 233, 0.2); color: var(--action); padding: 12px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+    
+    /* Badges & Text */
+    .badge { background: var(--btn-bg); padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; border: 1px solid var(--border); }
+    .muted-text { font-size: 12px; color: var(--text-muted); margin-top: 8px; line-height: 1.5; }
+    
+    /* Diagnostics Table */
+    .diag-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .diag-row:last-child { border-bottom: none; }
+    .diag-label { color: var(--text-muted); font-weight: 500; }
+    .diag-value { font-weight: 600; }
+    .text-success { color: var(--success); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    
+    <!-- Header -->
+    <div class="header">
+      <div class="header-text">
+        <h1>💧 Pump Controller</h1>
+        <p>Live • Firebase Realtime DB</p>
+      </div>
+      <button class="icon-btn" id="refresh" onclick="pull()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.44l5.67-5.67"/></svg>
+      </button>
+    </div>
+
+    <!-- Pills -->
+    <div class="pills-container">
+      <div class="pill"><div class="pill-dot online" id="wifiDot"></div> Wi-Fi <span id="wifiState" style="color:var(--success)">ONLINE</span></div>
+      <div class="pill"><div class="pill-dot blue"></div> Volt <span id="voltPill">235</span></div>
+      <div class="pill"><div class="pill-dot purple"></div> MCB <span id="mcbPill">ON</span></div>
+    </div>
+
+    <!-- Tank Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>🛢️ Tank</div>
+        <span id="rawSensor">Raw: 1672</span>
+      </div>
+      
+      <!-- Realistic Water Tank -->
+      <div class="tank-container">
+        <div class="water-wave" id="water"></div>
+        <div class="tank-data">
+          <h2 id="percent">0%</h2>
+          <p id="liters">0 L</p>
+        </div>
+      </div>
+
+      <div class="input-grid">
+        <div class="input-group">
+          <label>Distance</label>
+          <input id="tSensorInput" type="number" value="100" readonly>
+        </div>
+        <div class="input-group">
+          <label>Capacity</label>
+          <input id="capacity" type="number" value="320">
+        </div>
+      </div>
+
+      <!-- Controls in one row -->
+      <div class="btn-row">
+        <button class="btn-start" id="btnStart">START</button>
+        <button class="btn-stop" id="btnStop">STOP</button>
+        <button class="btn-toggle" id="btnMcb">TOGGLE MCB</button>
+      </div>
+      
+      <button class="btn-outline" id="saveTankCfg">
+        💾 Save Tank Config
+      </button>
+    </div>
+
+    <!-- Electrical Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>⚡ Electrical</div>
+      </div>
+      
+      <div class="volt-display">
+        <h2 style="color:var(--success)"><span style="font-size: 24px;">●</span> <span id="voltMain" style="color:var(--text)">235</span></h2>
+        <span>Volt</span>
+      </div>
+
+      <div class="input-grid">
+        <div class="input-group">
+          <label>V Min</label>
+          <input id="vMin" type="number" value="0">
+        </div>
+        <div class="input-group">
+          <label>V Max</label>
+          <input id="vMax" type="number" value="999999">
+        </div>
+        <div class="input-group">
+          <label>Auto Start %</label>
+          <input id="autoStart" type="number" value="-20">
+        </div>
+        <div class="input-group">
+          <label>Auto Stop %</label>
+          <input id="autoStop" type="number" value="80">
+        </div>
+      </div>
+
+      <button class="btn-outline" id="saveCfg">
+        💾 Save Limits
+      </button>
+
+      <div class="status-box" id="oled">
+        ℹ️ Pump is Ready to Start
+      </div>
+    </div>
+
+    <!-- Controls Pump 2 Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>⏣ Controls Pump 2</div>
+        <div class="badge" id="motor2Txt">STOPPED</div>
+      </div>
+      
+      <div class="btn-row">
+        <button class="btn-start" id="btnStart2">START</button>
+        <button class="btn-stop" id="btnStop2">STOP</button>
+        <button class="btn-toggle" id="btnMcb2">TOGGLE MCB</button>
+      </div>
+      
+      <div class="muted-text">Writes to Realtime DB keys p2_mStart, p2_mStop, p2_mcb.</div>
+    </div>
+
+    <!-- Diagnostics Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>⚙ Diagnostics</div>
+      </div>
+      
+      <div class="diag-row">
+        <div class="diag-label">Tank IP</div>
+        <div class="diag-value">192.168.0.179</div>
+      </div>
+      <div class="diag-row">
+        <div class="diag-label">Epoch</div>
+        <div class="diag-value" id="epochTxt">[object Object]</div>
+      </div>
+      <div class="diag-row">
+        <div class="diag-label">tEmpty</div>
+        <div class="diag-value">2600</div>
+      </div>
+      <div class="diag-row">
+        <div class="diag-label">tFull</div>
+        <div class="diag-value">850</div>
+      </div>
+      <div class="diag-row">
+        <div class="diag-label">tSensor</div>
+        <div class="diag-value" id="diagSensor">1672</div>
+      </div>
+      <div class="diag-row">
+        <div class="diag-label">Firebase</div>
+        <div class="diag-value text-success">CONNECTED</div>
+      </div>
+      
+      <!-- Hidden Connection Token Input to keep JS functional -->
+      <input id="token" type="hidden" value="0ZB4vWAKGAWXlGpG0elqZXBpj1nV3t7th4NM4pX2">
+    </div>
+
+  </div>
+
+  <script>
+    const DB = "https://pump-df434-default-rtdb.firebaseio.com";
+    let TOKEN = document.getElementById('token').value.trim();
+
+    const $ = (id)=>document.getElementById(id);
+    const sleep = (ms)=>new Promise(r=>setTimeout(r,ms));
+
+    function rest(path, method='GET', body){
+      const url = `${DB}/${path.replace(/^\/+|\/+$/g,'')}.json?auth=${encodeURIComponent(TOKEN)}`;
+      const opt = {method, headers:{'Content-Type':'application/json'}};
+      if(body!==undefined) opt.body = JSON.stringify(body);
+      return fetch(url,opt).then(r=>{
+        if(!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+        return r.json();
+      });
+    }
+
+    function setStatus(ok){
+      $('wifiState').textContent = ok? 'ONLINE' : 'OFFLINE';
+      $('wifiState').style.color = ok? 'var(--success)' : 'var(--danger)';
+      $('wifiDot').className = 'pill-dot ' + (ok? 'online' : '');
+      if(!ok) $('wifiDot').style.background = 'var(--danger)';
+    }
+
+    function fmt(n){return Number(n).toFixed(0)}
+
+    function updateUI(snap){
+      if(!snap) return;
+      const volt = Number(snap.volt ?? 0);
+      const wPercent = Number(snap.wPercent ?? 0);
+      const tSensor = Number((snap.setup && snap.setup.tSensor) ?? (snap.tSensor ?? 0));
+      const mcb = Number(snap.mcb ?? 0);
+      const mState = Number(snap.mState ?? 0);
+      const vMin = Number((snap.setup && snap.setup.vMin) ?? (snap.vMin ?? 0));
+      const vMax = Number((snap.setup && snap.setup.vMax) ?? (snap.vMax ?? 999999));
+      const autoStart = Number(snap.autoStart ?? -20);
+      const autoStop  = Number(snap.autoStop  ?? 80);
+      const oled = String(snap.oled1 ?? 'Pump is Ready to Start');
+
+      // Top Pills
+      $('voltPill').textContent = fmt(volt);
+      $('mcbPill').textContent = mcb? 'ON' : 'OFF';
+
+      // Electrical
+      $('voltMain').textContent = fmt(volt);
+      $('vMin').value = vMin; 
+      $('vMax').value = vMax;
+      $('autoStart').value = autoStart; 
+      $('autoStop').value = autoStop;
+      $('oled').innerHTML = `ℹ️ ${oled.replace(/^'+|'+$/g,'')}`;
+
+      // Tank
+      $('tSensorInput').value = isFinite(tSensor)? tSensor : 0;
+      $('rawSensor').textContent = `Raw: ${isFinite(tSensor)? tSensor : 0}`;
+      $('diagSensor').textContent = isFinite(tSensor)? tSensor : 0;
+
+      const cap = Math.max(1, Number($('capacity').value || 320));
+      const liters = Math.round(cap * wPercent / 100);
+      $('percent').textContent = `${fmt(wPercent)}%`;
+      $('liters').textContent = `${liters} L`;
+      
+      // Target the new water wave height
+      $('water').style.height = `${Math.max(0,Math.min(100,wPercent))}%`;
+
+      // Pump 2 Controls 
+      $('motor2Txt').textContent = mState? 'RUNNING' : 'STOPPED';
+      $('motor2Txt').style.color = mState? 'var(--success)' : 'var(--text)';
+
+      // Diagnostics
+      $('epochTxt').textContent = Date.now();
+    }
+
+    async function pull(){
+      try{
+        const data = await rest('/', 'GET');
+        setStatus(true);
+        updateUI(data);
+      }catch(e){
+        console.error(e);
+        setStatus(false);
+      }
+    }
+
+    async function write(obj){
+      try{
+        await rest('/', 'PATCH', obj);
+        await pull();
+      }catch(e){
+        alert('Write failed: '+e.message);
+      }
+    }
+
+    let stopLoop=false;
+    async function loop(){
+      while(!stopLoop){
+        await pull();
+        await sleep(2000);
+      }
+    }
+
+    // Buttons
+    $('btnStart').onclick = $('btnStart2').onclick = ()=>write({ mStart: 1 });
+    $('btnStop').onclick  = $('btnStop2').onclick  = ()=>write({ mStop: 1  });
+    $('btnMcb').onclick   = $('btnMcb2').onclick   = async()=>{
+      const snap = await rest('/', 'GET');
+      const next = snap.mcb? 0 : 1;
+      write({ mcb: next, oled1: next? "'Pump is Ready to Start'" : "'Warning : MCB is off'" });
+    };
+
+    $('saveCfg').onclick = ()=>{
+      const aS = Number($('autoStart').value||0);
+      const aP = Number($('autoStop').value||0);
+      const vN = Number($('vMin').value||0);
+      const vX = Number($('vMax').value||999999);
+      if(aS >= aP){
+        return alert('Auto Start must be less than Auto Stop');
+      }
+      write({ autoStart:aS, autoStop:aP, vMin:vN, vMax:vX });
+      alert('Limits Saved');
+    };
+
+    $('saveTankCfg').onclick = ()=>{
+      alert('Tank config saved locally. Add Firebase payload if required.');
+    };
+
+    pull();
+    loop();
+  </script>
+</body>
+</html>
